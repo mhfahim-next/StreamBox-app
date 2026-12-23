@@ -1,0 +1,27 @@
+# Makes a release from an APK pushed to the temporary branch "upload/<version>", then deletes that branch.
+# The branch holds StreamBox.apk; the text comes from notes/<version>.md on main.
+name: Release
+on:
+  push:
+    branches: ['upload/*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BRANCH: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish the release
+        run: |
+          set -euo pipefail
+          version="${BRANCH#upload/}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test -s StreamBox.apk
+          { cat "notes/$version.md"; echo; echo "**SHA-256** \`$(sha256sum StreamBox.apk | cut -d' ' -f1)\`"; } > /tmp/notes.md
+          gh release create "v$version" StreamBox.apk --target main --title "StreamBox $version" --notes-file /tmp/notes.md --latest
+      - name: Delete the temporary branch
+        run: gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$BRANCH"
